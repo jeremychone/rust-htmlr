@@ -1,7 +1,7 @@
 use super::ToMdOptions;
 use crate::error::{Error, Result};
-use htmd::element_handler::{HandlerResult, Handlers};
 use htmd::Element;
+use htmd::element_handler::{Context, HandlerResult, Handlers};
 
 #[doc = include_str!("../../docs/rustdoc/to_md.md")]
 pub fn to_md(html_content: &str, options: impl Into<ToMdOptions>) -> Result<String> {
@@ -88,16 +88,16 @@ fn extract_title(html: &str) -> Option<String> {
 	None
 }
 
-fn script_handler(_ctx: &dyn Handlers, _el: Element<'_>) -> Option<HandlerResult> {
+fn script_handler(_handlers: &dyn Handlers, _: &Element) -> Option<HandlerResult> {
 	Some(String::new().into())
 }
 
-fn title_handler(_ctx: &dyn Handlers, _el: Element<'_>) -> Option<HandlerResult> {
+fn title_handler(_handlers: &dyn Handlers, _: &Element) -> Option<HandlerResult> {
 	Some(String::new().into())
 }
 
-fn h1_handler(ctx: &dyn Handlers, el: Element<'_>) -> Option<HandlerResult> {
-	let text = ctx.walk_children(el.node);
+fn h1_handler(_handlers: &dyn Handlers, el: &Element) -> Option<HandlerResult> {
+	let text = _handlers.walk_children(el.node, Context::BLOCK);
 	let trimmed = text.content.trim();
 	if trimmed.is_empty() {
 		Some(String::new().into())
@@ -106,8 +106,8 @@ fn h1_handler(ctx: &dyn Handlers, el: Element<'_>) -> Option<HandlerResult> {
 	}
 }
 
-fn h2_handler(ctx: &dyn Handlers, el: Element<'_>) -> Option<HandlerResult> {
-	let text = ctx.walk_children(el.node);
+fn h2_handler(ctx: &dyn Handlers, el: &Element) -> Option<HandlerResult> {
+	let text = ctx.walk_children(el.node, Context::BLOCK);
 	let trimmed = text.content.trim();
 	if trimmed.is_empty() {
 		Some(String::new().into())
@@ -116,8 +116,8 @@ fn h2_handler(ctx: &dyn Handlers, el: Element<'_>) -> Option<HandlerResult> {
 	}
 }
 
-fn h3_handler(ctx: &dyn Handlers, el: Element<'_>) -> Option<HandlerResult> {
-	let text = ctx.walk_children(el.node);
+fn h3_handler(ctx: &dyn Handlers, el: &Element) -> Option<HandlerResult> {
+	let text = ctx.walk_children(el.node, Context::BLOCK);
 	let trimmed = text.content.trim();
 	if trimmed.is_empty() {
 		Some(String::new().into())
@@ -126,8 +126,8 @@ fn h3_handler(ctx: &dyn Handlers, el: Element<'_>) -> Option<HandlerResult> {
 	}
 }
 
-fn h4_handler(ctx: &dyn Handlers, el: Element<'_>) -> Option<HandlerResult> {
-	let text = ctx.walk_children(el.node);
+fn h4_handler(ctx: &dyn Handlers, el: &Element) -> Option<HandlerResult> {
+	let text = ctx.walk_children(el.node, Context::BLOCK);
 	let trimmed = text.content.trim();
 	if trimmed.is_empty() {
 		Some(String::new().into())
@@ -136,8 +136,8 @@ fn h4_handler(ctx: &dyn Handlers, el: Element<'_>) -> Option<HandlerResult> {
 	}
 }
 
-fn h5_handler(ctx: &dyn Handlers, el: Element<'_>) -> Option<HandlerResult> {
-	let text = ctx.walk_children(el.node);
+fn h5_handler(ctx: &dyn Handlers, el: &Element) -> Option<HandlerResult> {
+	let text = ctx.walk_children(el.node, Context::BLOCK);
 	let trimmed = text.content.trim();
 	if trimmed.is_empty() {
 		Some(String::new().into())
@@ -146,8 +146,8 @@ fn h5_handler(ctx: &dyn Handlers, el: Element<'_>) -> Option<HandlerResult> {
 	}
 }
 
-fn h6_handler(ctx: &dyn Handlers, el: Element<'_>) -> Option<HandlerResult> {
-	let text = ctx.walk_children(el.node);
+fn h6_handler(ctx: &dyn Handlers, el: &Element) -> Option<HandlerResult> {
+	let text = ctx.walk_children(el.node, Context::BLOCK);
 	let trimmed = text.content.trim();
 	if trimmed.is_empty() {
 		Some(String::new().into())
