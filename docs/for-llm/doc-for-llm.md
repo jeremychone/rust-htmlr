@@ -1,18 +1,19 @@
 # htmlr - Public API Reference
 
+Version: `0.2.0` (`Cargo.toml`).
+
+Functions taking `impl Into<...Options>` accept the options directly or as `Some(options)`; `None` selects defaults.
 
 ## Functions
 
 ### pretty
 
 ```rust
-pub fn pretty(html: &str, options: impl Into<PrettyOptions>) -> String
+pub fn pretty(html: &str, indent: impl Into<PrettyOptions>) -> String
 ```
 
-- Parses and serializes HTML with block-level indentation.
-- Places direct child elements of `head` on separate indented lines.
-- Wraps long text in configured text-content elements when wrapping is enabled.
-- Accepts `None`, `Some(PrettyOptions)`, or a direct `PrettyOptions` value.
+- Parses as a document if the input, after leading whitespace, starts case-insensitively with `<!doctype`, `<html`, `<head`, or `<body`; otherwise parses as a fragment.
+- With indentation enabled, starts block elements and direct `<head>` children on indented lines. Adds a blank line before `<body>` if no comment or element intervenes after `<head>`.
 
 ### slim
 
@@ -20,10 +21,10 @@ pub fn pretty(html: &str, options: impl Into<PrettyOptions>) -> String
 pub fn slim(html_content: &str, options: impl Into<SlimOptions>) -> Result<String>
 ```
 
-- Removes `<script>`, `<link>`, `<style>`, `<svg>`, `<base>`, HTML comments, empty text nodes, and elements that become empty after processing children (e.g., `<div>`, `<span>`, `<p>`).
-- Drops empty `<head>`. Keeps `<title>` and `<meta>` whose `property` contains "title", "url", "image", or "description".
-- Filters attributes: outside `<head>`, keeps `class`, `aria-label`, `href`, `title`, `id`; inside `<head>`, keeps only `property`/`content` on meta.
-- Returns cleaned HTML `String`.
+- Drops `script`, `link`, `style`, `svg`, `base`, comments, whitespace-only text, and designated containers that become empty.
+- Retains the doctype and unwraps `html`. Drops an empty `head`; keeps `title` and `meta` with a `property` containing `title`, `url`, `image`, or `description`, case-insensitively.
+- Allowed attributes: `property`, `content` on head `meta`; `class`, `aria-label`, `href`, `title`, `id` outside `head`.
+- Not a security sanitizer.
 
 ### select
 
@@ -31,21 +32,31 @@ pub fn slim(html_content: &str, options: impl Into<SlimOptions>) -> Result<Strin
 pub fn select<'a, S>(html_content: impl Into<HtmlContent<'a>>, selectors: S) -> Result<Vec<Elem>>
 where
     S: IntoIterator,
-    S::Item: AsRef<str>,
+    S::Item: AsRef<str>;
 ```
 
-- Accepts `&str`, `String`, or `HtmlParsed` as HTML source.
-- Joins selectors with `OR`. Empty selectors ignored; returns empty `Vec` if none valid.
-- Returns matched `Elem` items in document order.
+- Parses raw input as a document; reuses parsed input.
+- Trims selectors, skips blanks, and matches any remaining selector. No selectors yields an empty vector; invalid combined syntax yields `Error::SelectorParse`.
+- Returns each match once, in document order.
 
 ### to_md
 
 ```rust
-pub fn to_md(html_content: &str) -> String
+pub fn to_md(html_content: &str, options: impl Into<ToMdOptions>) -> Result<String>
 ```
 
-- Converts HTML to Markdown via the `htmd` crate.
-- No error return.
+- Uses `htmd`; omits `script` and `title` from the converted body. Converter errors become `Error::Custom`.
+- By default, prepends a nonempty, entity-decoded title as H1 and shifts headings down one level only if a title was prepended. Shifted H6 uses seven `#` markers.
+
+### md_to_html
+
+```rust
+pub fn md_to_html(md: &str, options: impl Into<MdToHtmlOptions>) -> Result<String>
+```
+
+- Uses `pulldown-cmark` with tables, footnotes, strikethrough, task lists, and smart punctuation. Currently always returns `Ok`.
+- Heading IDs join lowercased alphanumeric runs from text and inline code with `-`. IDs may be empty or duplicated.
+- Ordinary code blocks use `pre > code`; the first fence info word, if present, sets the `language-<language>` class on `code`.
 
 ### decode_html_entities
 
@@ -53,7 +64,7 @@ pub fn to_md(html_content: &str) -> String
 pub fn decode_html_entities(content: &str) -> String
 ```
 
-- Decodes HTML entities (`&amp;`, `&lt;`, `&gt;`, `&#...;`, etc.) to characters.
+Decodes named and numeric HTML entities.
 
 ## Types
 
@@ -68,10 +79,8 @@ pub struct Elem {
 }
 ```
 
-- `tag`: lowercase tag name.
-- `attrs`: attribute map, `None` if no attributes.
-- `text`: aggregated visible text from descendants, `None` if empty.
-- `inner_html`: raw inner HTML, `None` if empty.
+- `attrs` is `None` if absent. `attr(&self, name: &str) -> Option<&str>` borrows a value.
+- `text` concatenates descendant text; `inner_html` serializes children. Both are `None` if empty or whitespace-only, otherwise untrimmed.
 
 ### Error
 
@@ -82,28 +91,25 @@ pub enum Error {
 }
 ```
 
-- `Custom`: generic processing error.
-- `SelectorParse`: invalid CSS selector; `selector` field holds the failing selector, `cause` the reason.
+- `Error::custom` accepts `Into<String>`; `Error::custom_from_err` stores a `std::error::Error` as display text. `String`, `&String`, and `&str` convert to `Error::Custom`.
 
 ### Result
 
 ```rust
-pub type Result<T> = Result<T, Error>;
+pub type Result<T> = core::result::Result<T, Error>;
 ```
-
-Type alias for `std::result::Result` with crate's `Error`.
 
 ### SlimOptions
 
 ```rust
-pub struct SlimOptions { /* fields */ }
+pub struct SlimOptions {
+    pub indent_with_tabs: bool,
+    pub indent: Option<u8>,
+}
 ```
 
-- Builder for `slim` options.
-- `SlimOptions::default()` — returns default options.
-- `SlimOptions::from_indent(indent: usize) -> Self` — sets indentation.
-- `fn with_indent(self, indent: usize) -> Self`
-- `fn with_preserve_images(self, preserve: bool) -> Self`
+- Default: flat output. Positive `indent` sets spaces per level; `indent_with_tabs` overrides it with one tab per level.
+- Constructor: `from_indent(u8)`. Setters: `with_indent(u8)`, `with_indent_with_tabs(bool)`.
 
 ### PrettyOptions
 
@@ -114,29 +120,50 @@ pub struct PrettyOptions {
 }
 ```
 
-- `ident`: spaces per indentation level, defaults to `2`.
-- `wrap`: maximum text-content line length, defaults to `Some(80)`. Set to `None` to disable wrapping.
-- Wrapping applies to `p`, `li`, `dt`, `dd`, `figcaption`, `caption`, `summary`, `blockquote`, and heading elements.
-- Elements with block-level descendants are not text-wrapped.
+- Defaults: `ident = 2` spaces per level, `wrap = Some(80)` text characters. `wrap = None` disables wrapping; `Some(0)` means `Some(1)`. `ident = 0` disables indentation and wrapping.
+- Wraps `p`, `li`, `dt`, `dd`, `figcaption`, `caption`, `summary`, `blockquote`, and `h1` through `h6` only if they have no block-level descendants.
+
+### ToMdOptions
+
+```rust
+pub struct ToMdOptions {
+    pub htmd_options: htmd::options::Options,
+    pub title_as_h1: bool,
+    pub shift_headings: bool,
+}
+```
+
+- Defaults: dash bullets, one space after list markers, both flags enabled.
+- Setters: `with_title_as_h1(bool)`, `with_shift_headings(bool)`. Getters: `title_as_h1()`, `shift_headings()`.
+- `htmd::options::Options` converts with both flags enabled; `into_htmd_options()` returns the underlying options.
+
+### MdToHtmlOptions
+
+```rust
+pub struct MdToHtmlOptions {
+    pub code_block_html_escape_content: bool,
+    pub code_block_mermaid_as_pre: bool,
+}
+```
+
+- Both default to `true`. Disabling escaping emits code block contents verbatim. Disabling Mermaid handling replaces `<pre class="mermaid">` with ordinary `language-mermaid` code blocks.
 
 ### HtmlContent
 
 ```rust
 pub enum HtmlContent<'a> {
-    Str(&'a str),
-    Parsed(HtmlParsed),
+    Source(&'a str),
+    Parsed(&'a HtmlParsed),
 }
 ```
 
-- Represents acceptable HTML source for `select`.
-- `From` impls: `&str`, `String`, `HtmlParsed` via `Into`.
+Implements `From` for `&str`, `&String`, and `&HtmlParsed`.
 
 ### HtmlParsed
 
 ```rust
-pub struct HtmlParsed { /* private */ }
+pub type HtmlParsed = scraper::Html;
 ```
 
-- Pre-parsed HTML document for repeated queries.
-- `HtmlParsed::parse_document(html: &str) -> Self`
+Use `HtmlParsed::parse_document(html)` once and pass `&doc` to repeated `select` calls.
 
